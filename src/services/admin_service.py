@@ -1,7 +1,7 @@
 from requests import Response
 
 from src.clients.http_client import HttpClient
-from src.models.admin_models import AdminRequest
+from src.models.admin.admin_models import AdminRequest
 
 
 class AdminService:

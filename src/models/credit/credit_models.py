@@ -10,7 +10,7 @@ class CreditRequest(BaseModel):
 
 class CreditResponse(BaseModel):
     model_config = ConfigDict(strict=True, validate_by_name=True, validate_by_alias=True)
-    account_id: int = Field(alias="accountId")
+    account_id: int = Field(alias="id")
     amount: float
     term_months: int = Field(alias="termMonths")
     balance: float

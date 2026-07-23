@@ -12,6 +12,12 @@ def admin_service(http_client: HttpClient, admin_token: str) -> AdminService:
 
 
 @pytest.fixture
-def unique_username() -> str:
+def unique_admin_username() -> str:
+    username = f"Admin{uuid.uuid4().hex[:5]}"
+    return username
+
+
+@pytest.fixture
+def unique_credit_username() -> str:
     username = f"Admin{uuid.uuid4().hex[:5]}"
     return username

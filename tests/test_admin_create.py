@@ -1,10 +1,10 @@
-from src.models.admin_models import AdminRequest, AdminResponse
+from src.models.admin.admin_models import AdminRequest, AdminResponse
 from http import HTTPStatus
 
 
-def test_create_user_valid(admin_service, unique_username):
+def test_create_user_valid(admin_service, unique_admin_username):
     payload = AdminRequest(
-        username=unique_username,
+        username=unique_admin_username,
         password="Pass!word1",
         role="ROLE_USER"
     )

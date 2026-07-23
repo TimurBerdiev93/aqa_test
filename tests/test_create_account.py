@@ -1,12 +1,10 @@
 from http import HTTPStatus
 
-from src.models.account_models import AccountResponse
+from src.models.account.account_models import AccountResponse
 
 
 def test_account_create(account_service):
     response = account_service.create_account()
-
-    print(response.text)
 
     assert response.status_code == HTTPStatus.CREATED
 
