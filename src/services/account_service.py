@@ -1,4 +1,6 @@
 from requests import Response
+
+from src.clients.build_headers import BuildHeaders
 from src.clients.http_client import HttpClient
 
 
@@ -10,11 +12,7 @@ class AccountService:
     def create_account(self) -> Response:
         return self.client.post(
             path="/api/account/create",
-            headers={
-                "Accept": "application/json",
-                "Authorization": f"Bearer {self.token}"
-            },
-            timeout=(3, 10)
+            headers=BuildHeaders.build(self.token)
         )
 
 

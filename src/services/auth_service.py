@@ -1,5 +1,6 @@
 from requests import Response
 
+from src.clients.build_headers import BuildHeaders
 from src.clients.http_client import HttpClient
 from src.models.auth_models import LoginRequest
 
@@ -12,10 +13,7 @@ class AuthService:
         return self.client.post(
             path="/api/auth/token/login",
             data=login_data,
-            headers={
-                "Accept": "application/json",
-            },
-            timeout=(3, 10)
+            headers=BuildHeaders.build()
         )
 
 

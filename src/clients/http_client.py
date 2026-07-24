@@ -7,7 +7,7 @@ class HttpClient:
     def __init__(self, base_url: str) -> None:
         self.base_url = base_url
 
-    def get(self, path: str, headers=None, params=None, timeout=10) -> Response:
+    def get(self, path: str, headers=None, params=None, timeout=(3, 10)) -> Response:
         response = requests.get(
             f"{self.base_url}{path}",
             headers=headers,

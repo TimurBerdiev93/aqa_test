@@ -1,4 +1,6 @@
 from requests import Response
+
+from src.clients.build_headers import BuildHeaders
 from src.clients.http_client import HttpClient
 from src.models.credit.credit_models import CreditRequest
 
@@ -12,11 +14,7 @@ class CreditService:
         return self.client.post(
             path="/api/credit/request",
             data=credit_data,
-            headers={
-                "Accept": "application/json",
-                "Authorization": f"Bearer {self.token}"
-            },
-            timeout=(3, 10)
+            headers=BuildHeaders.build(self.token)
         )
 
 
