@@ -1,24 +1,19 @@
 import pytest
-
-from src.models.auth_models import LoginRequest, LoginResponse, LoginErrorResponse
 from http import HTTPStatus
 
 
 class TestLogin:
-    def test_login_valid(self, auth_service):
-        login_request = LoginRequest(
-            username="admin",
-            password="123456"
+    def test_login_valid(self, auth_steps):
+        username = "admin"
+        password = "123456"
+        login_response = auth_steps.auth_login_valid(
+            username=username,
+            password=password
         )
-        response = auth_service.login(login_request)
 
-        assert response.status_code == HTTPStatus.OK
-
-        data = LoginResponse.model_validate(response.json())
-
-        assert data.token
-        assert data.user.username == login_request.username
-        assert data.user.role == "ROLE_ADMIN"
+        assert login_response.token is not None
+        assert login_response.user.username == username
+        assert login_response.user.role == "ROLE_ADMIN"
 
     # Неверные credentials
     @pytest.mark.parametrize(
@@ -29,17 +24,14 @@ class TestLogin:
             ("user", "123456")
         ]
     )
-    def test_login_invalid_credentials(self, auth_service, username, password):
-        login_request = LoginRequest(
+    def test_login_invalid_credentials(self, auth_steps, username, password):
+        error_response = auth_steps.auth_login_invalid(
             username=username,
-            password=password
+            password=password,
+            expected_status=HTTPStatus.UNAUTHORIZED
         )
 
-        response = auth_service.login(login_request)
-        assert response.status_code == HTTPStatus.UNAUTHORIZED
-
-        error = LoginErrorResponse.model_validate(response.json())
-        assert error.error == "Invalid credentials"
+        assert error_response.error == "Invalid credentials"
 
     # Block: Login request validation
     @pytest.mark.parametrize(
@@ -50,17 +42,15 @@ class TestLogin:
             ("", "", 'The key "username" must be a non-empty string.')
         ]
     )
-    def test_login_empty_fields(self, auth_service, username, password, expected_error):
+    def test_login_empty_fields(self, auth_steps, username, password, expected_error):
         payload = {
             "username": username,
             "password": password
         }
-
-        response = auth_service.login(payload)
-        assert response.status_code == HTTPStatus.BAD_REQUEST
-
-        error = LoginErrorResponse.model_validate(response.json())
-        assert error.error == expected_error
+        error_response = auth_steps.auth_login_invalid_payload(
+            payload=payload,
+        )
+        assert error_response.error == expected_error
 
     @pytest.mark.parametrize(
         "payload",
@@ -70,12 +60,12 @@ class TestLogin:
             {}
         ]
     )
-    def test_login_missing_required_fields(self, auth_service, payload):
-        response = auth_service.login(payload)
-        assert response.status_code == HTTPStatus.BAD_REQUEST
+    def test_login_missing_required_fields(self, auth_steps, payload):
+        error_response = auth_steps.auth_login_invalid_payload(
+            payload=payload
+        )
 
-        error = LoginErrorResponse.model_validate(response.json())
-        assert error.error == "Missing username or password"
+        assert error_response.error == "Missing username or password"
 
     @pytest.mark.parametrize(
         "username, password, expected_error",
@@ -85,16 +75,15 @@ class TestLogin:
             (123, "123456", 'The key "username" must be a non-empty string.'),
         ]
     )
-    def test_login_invalid_field_types(self, auth_service, username, password, expected_error):
+    def test_login_invalid_field_types(self, auth_steps, username, password, expected_error):
         payload = {
             "username": username,
             "password": password
         }
+        error_response = auth_steps.auth_login_invalid_payload(
+            payload=payload
+        )
 
-        response = auth_service.login(payload)
-        assert response.status_code == HTTPStatus.BAD_REQUEST
-
-        error = LoginErrorResponse.model_validate(response.json())
-        assert error.error == expected_error
+        assert error_response.error == expected_error
 
 

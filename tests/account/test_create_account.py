@@ -1,16 +1,14 @@
-from http import HTTPStatus
-
-from src.models.account.account_models import AccountResponse
-
-
 class TestCreateAccount:
-    def test_account_create_valid(self, account_service):
-        response = account_service.create_account()
-
-        assert response.status_code == HTTPStatus.CREATED
-
-        data = AccountResponse.model_validate(response.json())
+    def test_account_create_valid(self, account_steps):
+        data = account_steps.create_account()
 
         assert data.id > 0
         assert data.balance == 0
         assert data.number.isdigit()
+
+# Invalid create account by token
+    def test_account_invalid(self, invalid_account_steps):
+        error = invalid_account_steps.created_invalid_account()
+
+        assert error.code == 401
+        assert error.message == "Invalid JWT Token"

@@ -17,5 +17,3 @@ class LoginResponse(BaseModel):
     user: LoginUser
 
 
-class LoginErrorResponse(BaseModel):
-    error: str

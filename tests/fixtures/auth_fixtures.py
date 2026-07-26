@@ -2,15 +2,21 @@ from http import HTTPStatus
 
 import pytest
 from src.clients.http_client import HttpClient
-from src.models.admin.admin_models import AdminRequest
+from src.models.admin.admin_models import AdminRequest, AdminResponse
 from src.models.auth_models import LoginResponse
 from src.services.admin_service import AdminService
 from src.services.auth_service import AuthService
+from src.steps.auth_steps import AuthSteps
 
 
 @pytest.fixture
 def auth_service(http_client: HttpClient) -> AuthService:
     return AuthService(http_client)
+
+
+@pytest.fixture
+def auth_steps(auth_service: AuthService) -> AuthSteps:
+    return AuthSteps(auth_service)
 
 
 @pytest.fixture
@@ -27,20 +33,30 @@ def admin_token(auth_service: AuthService) -> str:
     return data.token
 
 
+CREDIT_USER_PASSWORD = "Pass!1word"
+USER_PASSWORD = "Pass!1word"
+
+
 @pytest.fixture
-def user_token(auth_service: AuthService, admin_service: AdminService, unique_admin_username: str) -> str:
+def created_user(admin_service: AdminService, unique_user_username: str) -> AdminResponse:
     payload = AdminRequest(
-        username=unique_admin_username,
-        password="Pass!1word",
+        username=unique_user_username,
+        password=USER_PASSWORD,
         role="ROLE_USER"
     )
+
     response = admin_service.create_user(payload)
 
     assert response.status_code == HTTPStatus.OK
 
+    return AdminResponse.model_validate(response.json())
+
+
+@pytest.fixture
+def user_token(auth_service: AuthService, created_user: AdminResponse) -> str:
     login = auth_service.login({
-        "username": unique_admin_username,
-        "password": payload.password
+        "username": created_user.username,
+        "password": USER_PASSWORD
     })
 
     assert login.status_code == HTTPStatus.OK
@@ -50,23 +66,29 @@ def user_token(auth_service: AuthService, admin_service: AdminService, unique_ad
 
 
 @pytest.fixture
-def credit_token(auth_service: AuthService, admin_service: AdminService, unique_credit_username: str) -> str:
+def created_credit_user(admin_service: AdminService, unique_credit_username: str) -> AdminResponse:
     payload = AdminRequest(
         username=unique_credit_username,
-        password="Pass!1word",
+        password=CREDIT_USER_PASSWORD,
         role="ROLE_CREDIT_SECRET"
     )
+
     response = admin_service.create_user(payload)
 
-    assert response.status_code == HTTPStatus.OK
+    assert response.status_code == HTTPStatus.OK, response.text
 
+    return AdminResponse.model_validate(response.json())
+
+
+@pytest.fixture
+def credit_token(auth_service: AuthService, created_credit_user: AdminResponse) -> str:
     login = auth_service.login({
-        "username": unique_credit_username,
-        "password": payload.password
+        "username": created_credit_user.username,
+        "password": CREDIT_USER_PASSWORD
     })
 
-    assert login.status_code == HTTPStatus.OK
+    assert login.status_code == HTTPStatus.OK, login.text
 
     data = LoginResponse.model_validate(login.json())
-    return data.token
 
+    return data.token

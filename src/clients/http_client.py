@@ -29,3 +29,10 @@ class HttpClient:
         )
         return response
 
+    def delete(self, path: str, headers=None, params=None, timeout=(3, 10)) -> Response:
+        return requests.delete(
+            f"{self.base_url}{path}",
+            headers=headers,
+            params=params,
+            timeout=timeout
+        )
