@@ -1,4 +1,15 @@
+import pytest
+
+
+pytestmark = [
+    pytest.mark.regression,
+    pytest.mark.admin,
+]
+
+
 class TestAllUsers:
+    @pytest.mark.smoke
+    @pytest.mark.positive
     def test_get_all_users(self, admin_steps, unique_user_username, unique_credit_username):
         created_user = admin_steps.create_user(
             username=unique_user_username,
@@ -32,9 +43,10 @@ class TestAllUsers:
         assert found_credit_user.username == created_credit_user.username
         assert found_credit_user.role == created_credit_user.role
 
+    @pytest.mark.negative
+    @pytest.mark.known_bug
     def test_get_all_users_invalid(self, user_steps):
         error_response = user_steps.get_all_users_invalid()
 
         assert error_response.error == "Forbidden: Admin access required"
-
 

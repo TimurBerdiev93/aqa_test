@@ -1,4 +1,14 @@
+import pytest
+
+
+pytestmark = [
+    pytest.mark.regression,
+    pytest.mark.account,
+]
+
+
 class TestAccountTransaction:
+    @pytest.mark.positive
     def test_account_transaction_deposit_history_valid(self, account_steps):
         deposit_amount = 1000.00
 
@@ -28,6 +38,7 @@ class TestAccountTransaction:
         assert deposit_transaction.amount == deposit_amount
         assert deposit_transaction.to_account_id == first_account.id
 
+    @pytest.mark.positive
     def test_account_transaction_transfer_history_valid(self, account_steps):
         deposit_amount = 1000.00
         transfer_amount = 500.00
@@ -66,6 +77,7 @@ class TestAccountTransaction:
         assert deposit_transaction.from_account_id == first_account.id
         assert deposit_transaction.to_account_id == second_account.id
 
+    @pytest.mark.negative
     def test_invalid_account_transaction_by_id(self, account_steps, created_user):
         user_id = created_user.id
         account_id = 99999999

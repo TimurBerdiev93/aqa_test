@@ -2,7 +2,15 @@ import pytest
 from http import HTTPStatus
 
 
+pytestmark = [
+    pytest.mark.regression,
+    pytest.mark.auth,
+]
+
+
 class TestLogin:
+    @pytest.mark.smoke
+    @pytest.mark.positive
     def test_login_valid(self, auth_steps):
         username = "admin"
         password = "123456"
@@ -16,6 +24,7 @@ class TestLogin:
         assert login_response.user.role == "ROLE_ADMIN"
 
     # Неверные credentials
+    @pytest.mark.negative
     @pytest.mark.parametrize(
         "username, password",
         [
@@ -34,6 +43,7 @@ class TestLogin:
         assert error_response.error == "Invalid credentials"
 
     # Block: Login request validation
+    @pytest.mark.negative
     @pytest.mark.parametrize(
         "username, password, expected_error",
         [
@@ -52,6 +62,7 @@ class TestLogin:
         )
         assert error_response.error == expected_error
 
+    @pytest.mark.negative
     @pytest.mark.parametrize(
         "payload",
         [
@@ -67,6 +78,7 @@ class TestLogin:
 
         assert error_response.error == "Missing username or password"
 
+    @pytest.mark.negative
     @pytest.mark.parametrize(
         "username, password, expected_error",
         [
@@ -85,5 +97,4 @@ class TestLogin:
         )
 
         assert error_response.error == expected_error
-
 

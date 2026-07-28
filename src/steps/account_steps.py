@@ -1,3 +1,5 @@
+import allure
+
 from src.models.account.account_models_transfer import AccountTransferRequest, AccountTransferResponse
 from src.services.account_service import AccountService
 from http import HTTPStatus
@@ -11,6 +13,7 @@ class AccountSteps:
     def __init__(self, account_service: AccountService) -> None:
         self.account_service = account_service
 
+    @allure.step("Создать банковский счет")
     def create_account(self) -> AccountResponse:
         response = self.account_service.create_account()
 
@@ -18,6 +21,7 @@ class AccountSteps:
 
         return AccountResponse.model_validate(response.json())
 
+    @allure.step("Пополнить счет")
     def account_deposit(self, account_id: int, amount: float) -> AccountDepositResponse:
         payload = AccountDepositRequest(
             account_id=account_id,
@@ -35,6 +39,7 @@ class AccountSteps:
 
         return data
 
+    @allure.step("Перевести деньги между счетами")
     def account_transfer(
             self,
             from_account_id: int,

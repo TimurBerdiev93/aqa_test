@@ -1,4 +1,14 @@
+import pytest
+
+
+pytestmark = [
+    pytest.mark.regression,
+    pytest.mark.credit,
+]
+
+
 class TestAllHistory:
+    @pytest.mark.positive
     def test_all_history(self, credit_steps, created_credit_account, created_credit_user):
         user_id = created_credit_user.id
         account_id = created_credit_account.id
@@ -33,8 +43,8 @@ class TestAllHistory:
         assert found_credit.term_months == term_months
         assert found_credit.created_at
 
+    @pytest.mark.negative
     def test_all_history_invalid(self, user_credit_steps):
         error_response = user_credit_steps.credit_history_invalid()
 
         assert error_response.detail == "Forbidden: ROLE_CREDIT access required"
-

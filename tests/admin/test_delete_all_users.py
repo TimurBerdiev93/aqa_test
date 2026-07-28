@@ -1,4 +1,15 @@
+import pytest
+
+
+pytestmark = [
+    pytest.mark.regression,
+    pytest.mark.admin,
+    pytest.mark.destructive,
+]
+
+
 class TestDeleteAllUsers:
+    @pytest.mark.positive
     def test_delete_all_users(self, admin_steps, unique_user_username, unique_credit_username):
         password_user = "Pas123!word"
         role_user = "ROLE_USER"
@@ -29,6 +40,7 @@ class TestDeleteAllUsers:
 
         assert deleted_ids.isdisjoint(remaining_ids)
 
+    @pytest.mark.negative
     def test_delete_all_users_invalid(self, admin_steps, user_steps, created_user, unique_credit_username):
         password_credit_user = "Passw!21ord"
         role_credit_user = "ROLE_CREDIT_SECRET"
@@ -51,6 +63,5 @@ class TestDeleteAllUsers:
 
         assert created_user.id in existing_user_ids
         assert created_user_2.id in existing_user_ids
-
 
 
