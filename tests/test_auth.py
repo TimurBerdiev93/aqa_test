@@ -97,4 +97,3 @@ class TestLogin:
         )
 
         assert error_response.error == expected_error
-

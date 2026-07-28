@@ -4,12 +4,12 @@ import pytest
 
 
 pytest_plugins = (
-    "tests.fixtures.common_fixtures",
-    "tests.fixtures.auth_fixtures",
-    "tests.fixtures.admin_fixtures",
-    "tests.fixtures.account_fixtures",
-    "tests.fixtures.credit_fixtures",
-    "tests.fixtures.db_session"
+    "fixtures.common_fixtures",
+    "fixtures.auth_fixtures",
+    "fixtures.admin_fixtures",
+    "fixtures.account_fixtures",
+    "fixtures.credit_fixtures",
+    "fixtures.db_session"
 )
 
 
