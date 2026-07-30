@@ -1,12 +1,14 @@
-from http import HTTPStatus
-
 import pytest
+import uuid
+
 from src.clients.http_client import HttpClient
 from src.models.admin.admin_models import AdminRequest, AdminResponse
-from src.models.auth_models import LoginResponse
 from src.services.admin_service import AdminService
 from src.services.auth_service import AuthService
 from src.steps.auth_steps import AuthSteps
+from http import HTTPStatus
+from src.config import settings
+from src.models.auth_models import LoginRequest, LoginResponse
 
 
 @pytest.fixture
@@ -20,16 +22,23 @@ def auth_steps(auth_service: AuthService) -> AuthSteps:
 
 
 @pytest.fixture
-def admin_token(auth_service: AuthService) -> str:
-    response = auth_service.login(
-        {
-            "username": "admin",
-            "password": "123456"
-        }
+def admin_login_request() -> LoginRequest:
+    return LoginRequest(
+        username=settings.admin_username,
+        password=settings.admin_password.get_secret_value()
     )
-    assert response.status_code == HTTPStatus.OK
+
+
+@pytest.fixture
+def admin_token(auth_service: AuthService, admin_login_request: LoginRequest) -> str:
+    response = auth_service.login(
+        admin_login_request.model_dump()
+    )
+
+    assert response.status_code == HTTPStatus.OK, response.text
 
     data = LoginResponse.model_validate(response.json())
+
     return data.token
 
 

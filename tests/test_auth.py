@@ -1,5 +1,16 @@
 import pytest
-from http import HTTPStatus
+
+from src.models.auth_models import LoginRequest
+from src.steps.api_manager import ApiManager
+from src.models.user_role import UserRole
+from src.test_data.auth_cases import (
+    LoginErrorCase,
+    EMPTY_LOGIN_FIELD_CASES,
+    INVALID_CREDENTIAL_CASES,
+    MISSING_LOGIN_FIELD_CASES,
+    INVALID_LOGIN_FIELD_TYPE_CASES
+)
+
 
 
 pytestmark = [
@@ -11,89 +22,86 @@ pytestmark = [
 class TestLogin:
     @pytest.mark.smoke
     @pytest.mark.positive
-    def test_login_valid(self, auth_steps):
-        username = "admin"
-        password = "123456"
-        login_response = auth_steps.auth_login_valid(
-            username=username,
-            password=password
+    def test_login_valid(
+            self,
+            auth_api_manager: ApiManager,
+            admin_login_request: LoginRequest
+    ) -> None:
+        login_response = auth_api_manager.auth_steps.auth_login_valid(
+            username=admin_login_request.username,
+            password=admin_login_request.password
         )
 
-        assert login_response.token is not None
-        assert login_response.user.username == username
-        assert login_response.user.role == "ROLE_ADMIN"
+        assert login_response.token
+        assert login_response.user.username == admin_login_request.username
+        assert login_response.user.role == UserRole.ADMIN
 
     # Неверные credentials
-    @pytest.mark.negative
     @pytest.mark.parametrize(
-        "username, password",
-        [
-            ("admin", "Pas!sword"),
-            ("admin1", "Pas1!sword"),
-            ("user", "123456")
-        ]
+        "case",
+        INVALID_CREDENTIAL_CASES,
+        ids=lambda case: case.case_id
     )
-    def test_login_invalid_credentials(self, auth_steps, username, password):
-        error_response = auth_steps.auth_login_invalid(
-            username=username,
-            password=password,
-            expected_status=HTTPStatus.UNAUTHORIZED
+    @pytest.mark.negative
+    def test_login_invalid_credentials(
+            self,
+            auth_api_manager: ApiManager,
+            case: LoginErrorCase
+    ) -> None:
+        error_response = auth_api_manager.auth_steps.auth_login_invalid(
+            payload=case.payload
         )
 
-        assert error_response.error == "Invalid credentials"
+        assert error_response.error == case.expected_error
 
     # Block: Login request validation
-    @pytest.mark.negative
     @pytest.mark.parametrize(
-        "username, password, expected_error",
-        [
-            ("admin", "", 'The key "password" must be a non-empty string.'),
-            ("", "123456", 'The key "username" must be a non-empty string.'),
-            ("", "", 'The key "username" must be a non-empty string.')
-        ]
+        "case",
+        EMPTY_LOGIN_FIELD_CASES,
+        ids=lambda case: case.case_id
     )
-    def test_login_empty_fields(self, auth_steps, username, password, expected_error):
-        payload = {
-            "username": username,
-            "password": password
-        }
-        error_response = auth_steps.auth_login_invalid_payload(
-            payload=payload,
-        )
-        assert error_response.error == expected_error
-
     @pytest.mark.negative
-    @pytest.mark.parametrize(
-        "payload",
-        [
-            {"username": "admin"},
-            {"password": "123456"},
-            {}
-        ]
-    )
-    def test_login_missing_required_fields(self, auth_steps, payload):
-        error_response = auth_steps.auth_login_invalid_payload(
-            payload=payload
+    def test_login_empty_fields(
+            self,
+            auth_api_manager: ApiManager,
+            case: LoginErrorCase
+    ) -> None:
+        error_response = auth_api_manager.auth_steps.auth_login_invalid_payload(
+            payload=case.payload
         )
 
-        assert error_response.error == "Missing username or password"
+        assert error_response.error == case.expected_error
 
     @pytest.mark.negative
     @pytest.mark.parametrize(
-        "username, password, expected_error",
-        [
-            ("admin", 123456, 'The key "password" must be a non-empty string.'),
-            ("admin", None, 'The key "password" must be a non-empty string.'),
-            (123, "123456", 'The key "username" must be a non-empty string.'),
-        ]
+        "case",
+        MISSING_LOGIN_FIELD_CASES,
+        ids=lambda case: case.case_id
     )
-    def test_login_invalid_field_types(self, auth_steps, username, password, expected_error):
-        payload = {
-            "username": username,
-            "password": password
-        }
-        error_response = auth_steps.auth_login_invalid_payload(
-            payload=payload
+    def test_login_missing_required_fields(
+            self,
+            auth_api_manager: ApiManager,
+            case: LoginErrorCase
+    ) -> None:
+        error_response = auth_api_manager.auth_steps.auth_login_invalid_payload(
+            payload=case.payload
         )
 
-        assert error_response.error == expected_error
+        assert error_response.error == case.expected_error
+
+    @pytest.mark.negative
+    @pytest.mark.parametrize(
+        "case",
+        INVALID_LOGIN_FIELD_TYPE_CASES,
+        ids=lambda case: case.case_id
+    )
+    def test_login_invalid_field_types(
+            self,
+            auth_api_manager: ApiManager,
+            case: LoginErrorCase
+    ) -> None:
+        error_response = auth_api_manager.auth_steps.auth_login_invalid_payload(
+            payload=case.payload
+        )
+
+        assert error_response.error == case.expected_error

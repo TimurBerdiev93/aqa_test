@@ -7,7 +7,7 @@ from src.models.credit.credit_models_repay import CreditRepayRequest
 
 
 class CreditService:
-    def __init__(self, client: HttpClient, token: str) -> None:
+    def __init__(self, client: HttpClient, token: str | None) -> None:
         self.client = client
         self.token = token
 

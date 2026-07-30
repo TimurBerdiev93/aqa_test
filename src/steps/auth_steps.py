@@ -20,19 +20,15 @@ class AuthSteps:
 
         return LoginResponse.model_validate(response.json())
 
-    def auth_login_invalid(self, username: str, password: str, expected_status: HTTPStatus) -> ErrorResponse:
-        payload = LoginRequest(
-            username=username,
-            password=password
-        )
+    def auth_login_invalid(self, payload: dict[str, object]) -> ErrorResponse:
 
         response = self.auth_service.login(payload)
 
-        assert response.status_code == expected_status, response.text
+        assert response.status_code == HTTPStatus.UNAUTHORIZED, response.text
 
         return ErrorResponse.model_validate(response.json())
 
-    def auth_login_invalid_payload(self, payload: dict) -> ErrorResponse:
+    def auth_login_invalid_payload(self, payload: dict[str, object]) -> ErrorResponse:
         response = self.auth_service.login(payload)
 
         assert response.status_code == HTTPStatus.BAD_REQUEST, response.text

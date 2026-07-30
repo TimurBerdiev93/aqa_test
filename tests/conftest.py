@@ -9,7 +9,8 @@ pytest_plugins = (
     "fixtures.admin_fixtures",
     "fixtures.account_fixtures",
     "fixtures.credit_fixtures",
-    "fixtures.db_session"
+    "fixtures.db_session",
+    "fixtures.api_manager_fixtures"
 )
 
 

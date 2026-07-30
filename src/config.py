@@ -1,5 +1,7 @@
 from pathlib import Path
 
+from pydantic import SecretStr
+
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -16,6 +18,9 @@ class Settings(BaseSettings):
     api_base_url: str
     database_url: str
     request_timeout: float = 10.0
+
+    admin_username: str
+    admin_password: SecretStr
 
 
 settings = Settings()

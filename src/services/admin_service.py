@@ -6,7 +6,7 @@ from src.models.admin.admin_models import AdminRequest
 
 
 class AdminService:
-    def __init__(self, client: HttpClient, token: str) -> None:
+    def __init__(self, client: HttpClient, token:  str | None) -> None:
         self.client = client
         self.token = token
 

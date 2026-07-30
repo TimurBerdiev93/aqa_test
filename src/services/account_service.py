@@ -7,7 +7,7 @@ from src.models.account.account_models_transfer import AccountTransferRequest
 
 
 class AccountService:
-    def __init__(self, client: HttpClient, token: str) -> None:
+    def __init__(self, client: HttpClient, token: str | None) -> None:
         self.client = client
         self.token = token
 
