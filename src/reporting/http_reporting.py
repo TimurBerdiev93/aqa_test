@@ -1,46 +1,27 @@
-import requests
 import json
-import allure
 import logging
-
-from requests import Response
 from typing import Any
 
+import allure
+from requests import Response
+
+from src.utils.sensitive_data import (
+    get_safe_response_body,
+    mask_sensitive_data,
+)
 
 logger = logging.getLogger(__name__)
 
-SENSITIVE_FIELDS = {
-    "password",
-    "token",
-    "access_token",
-    "refresh_token"
-}
 
-
-def mask_sensitive_data(data: Any) -> Any:
-    if isinstance(data, dict):
-        result = {}
-
-        for key, value in data.items():
-            if key.lower() in SENSITIVE_FIELDS:
-                result[key] = "***"
-            else:
-                result[key] = mask_sensitive_data(value)
-        return result
-
-    if isinstance(data, list):
-        return [
-            mask_sensitive_data(item)
-            for item in data
-        ]
-    return data
-
-
-def attach_request(method: str, url: str, body=None) -> None:
+def attach_request(
+    method: str,
+    url: str,
+    body: Any = None,
+) -> None:
     request_data = {
         "method": method,
         "url": url,
-        "body": mask_sensitive_data(body)
+        "body": mask_sensitive_data(body),
     }
 
     allure.attach(
@@ -48,22 +29,17 @@ def attach_request(method: str, url: str, body=None) -> None:
             request_data,
             ensure_ascii=False,
             indent=2,
-            default=str
+            default=str,
         ),
         name="HTTP Request",
-        attachment_type=allure.attachment_type.JSON
+        attachment_type=allure.attachment_type.JSON,
     )
 
 
 def attach_response(response: Response) -> None:
-    try:
-        response_body = response.json()
-    except requests.exceptions.JSONDecodeError:
-        response_body = response.text
-
     response_data = {
         "status_code": response.status_code,
-        "body": mask_sensitive_data(response_body)
+        "body": get_safe_response_body(response),
     }
 
     allure.attach(
@@ -71,14 +47,18 @@ def attach_response(response: Response) -> None:
             response_data,
             ensure_ascii=False,
             indent=2,
-            default=str
+            default=str,
         ),
         name="HTTP Response",
-        attachment_type=allure.attachment_type.JSON
+        attachment_type=allure.attachment_type.JSON,
     )
 
 
-def report_response(method: str, path: str, response: Response) -> None:
+def report_response(
+    method: str,
+    path: str,
+    response: Response,
+) -> None:
     duration_ms = response.elapsed.total_seconds() * 1000
 
     logger.info(
@@ -86,8 +66,7 @@ def report_response(method: str, path: str, response: Response) -> None:
         method,
         path,
         response.status_code,
-        duration_ms
+        duration_ms,
     )
 
     attach_response(response)
-

@@ -1,111 +1,183 @@
+from http import HTTPStatus
+
 import allure
 
-from src.models.account.account_models_transfer import AccountTransferRequest, AccountTransferResponse
-from src.services.account_service import AccountService
-from http import HTTPStatus
 from src.models.account.account_models_create import AccountResponse
-from src.models.account.account_models_deposit import AccountDepositRequest, AccountDepositResponse
-from src.models.account.account_models_transaction_id import AccountTransactionIdResponse
-from src.models.error.error_models import UnauthorizedErrorResponse, ErrorResponse
+from src.models.account.account_models_deposit import (
+    AccountDepositRequest,
+    AccountDepositResponse,
+)
+from src.models.account.account_models_transaction_id import (
+    AccountTransactionIdResponse,
+    Transaction,
+)
+from src.models.account.account_models_transfer import (
+    AccountTransferRequest,
+    AccountTransferResponse,
+)
+from src.models.error.error_models import (
+    ErrorResponse,
+    UnauthorizedErrorResponse,
+)
+from src.services.account_service import AccountService
+from src.validators.response_validator import validate_response
 
 
 class AccountSteps:
-    def __init__(self, account_service: AccountService) -> None:
+    def __init__(
+        self,
+        account_service: AccountService,
+    ) -> None:
         self.account_service = account_service
 
-    @allure.step("Создать банковский счет")
+    @allure.step("Создать банковский счёт")
     def create_account(self) -> AccountResponse:
         response = self.account_service.create_account()
 
-        assert response.status_code == HTTPStatus.CREATED
-
-        return AccountResponse.model_validate(response.json())
-
-    @allure.step("Пополнить счет")
-    def account_deposit(self, account_id: int, amount: float) -> AccountDepositResponse:
-        payload = AccountDepositRequest(
-            account_id=account_id,
-            amount=amount
+        return validate_response(
+            response=response,
+            expected_status=HTTPStatus.CREATED,
+            response_model=AccountResponse,
         )
 
-        deposit_response = self.account_service.account_deposit(payload)
+    @allure.step("Пополнить счёт с id={account_id} на {amount}")
+    def deposit(
+        self,
+        account_id: int,
+        amount: float,
+    ) -> AccountDepositResponse:
+        payload = AccountDepositRequest(
+            account_id=account_id,
+            amount=amount,
+        )
+        response = self.account_service.account_deposit(payload=payload)
 
-        assert deposit_response.status_code == HTTPStatus.OK
+        return validate_response(
+            response=response,
+            expected_status=HTTPStatus.OK,
+            response_model=AccountDepositResponse,
+        )
 
-        data = AccountDepositResponse.model_validate(deposit_response.json())
-
-        assert data.account_id == payload.account_id
-        assert data.balance == payload.amount
-
-        return data
-
-    @allure.step("Перевести деньги между счетами")
-    def account_transfer(
-            self,
-            from_account_id: int,
-            to_account_id: int,
-            amount: float
+    @allure.step(
+        "Перевести {amount} со счёта {from_account_id} "
+        "на счёт {to_account_id}"
+    )
+    def transfer(
+        self,
+        from_account_id: int,
+        to_account_id: int,
+        amount: float,
     ) -> AccountTransferResponse:
         payload = AccountTransferRequest(
             from_account_id=from_account_id,
             to_account_id=to_account_id,
-            amount=amount
+            amount=amount,
+        )
+        response = self.account_service.account_transfer(payload=payload)
+
+        return validate_response(
+            response=response,
+            expected_status=HTTPStatus.OK,
+            response_model=AccountTransferResponse,
         )
 
-        transfer_response = self.account_service.account_transfer(payload)
+    @allure.step("Получить историю транзакций счёта с id={account_id}")
+    def get_transaction_history(
+        self,
+        account_id: int,
+    ) -> AccountTransactionIdResponse:
+        response = self.account_service.get_transactions_to_id(
+            account_id=account_id,
+        )
 
-        assert transfer_response.status_code == HTTPStatus.OK
+        return validate_response(
+            response=response,
+            expected_status=HTTPStatus.OK,
+            response_model=AccountTransactionIdResponse,
+        )
 
-        return AccountTransferResponse.model_validate(transfer_response.json())
-
-    def get_transaction_history(self, account_id: int) -> AccountTransactionIdResponse:
-        response = self.account_service.get_transactions_to_id(account_id)
-
-        assert response.status_code == HTTPStatus.OK
-
-        return AccountTransactionIdResponse.model_validate(response.json())
-
-    def created_invalid_account(self) -> UnauthorizedErrorResponse:
+    @allure.step("Создать счёт с невалидным JWT")
+    def create_account_with_invalid_token(
+        self,
+    ) -> UnauthorizedErrorResponse:
         response = self.account_service.create_account()
 
-        assert response.status_code == HTTPStatus.UNAUTHORIZED, response.text
+        return validate_response(
+            response=response,
+            expected_status=HTTPStatus.UNAUTHORIZED,
+            response_model=UnauthorizedErrorResponse,
+        )
 
-        return UnauthorizedErrorResponse.model_validate(response.json())
-
-    def deposit_account_invalid(self, account_id: int, amount: float) -> ErrorResponse:
+    @allure.step("Пополнить счёт на невалидную сумму {amount}")
+    def deposit_with_invalid_amount(
+        self,
+        account_id: int,
+        amount: float,
+    ) -> ErrorResponse:
         payload = AccountDepositRequest(
             account_id=account_id,
-            amount=amount
+            amount=amount,
         )
-        response = self.account_service.account_deposit(payload)
+        response = self.account_service.account_deposit(payload=payload)
 
-        assert response.status_code == HTTPStatus.BAD_REQUEST, response.text
+        return validate_response(
+            response=response,
+            expected_status=HTTPStatus.BAD_REQUEST,
+            response_model=ErrorResponse,
+        )
 
-        return ErrorResponse.model_validate(response.json())
-
-    def invalid_transfer_account(self, from_account_id: int, to_account_id: int, amount: float) -> ErrorResponse:
+    @allure.step("Перевести сумму, превышающую баланс счёта")
+    def transfer_with_insufficient_funds(
+        self,
+        from_account_id: int,
+        to_account_id: int,
+        amount: float,
+    ) -> ErrorResponse:
         payload = AccountTransferRequest(
             from_account_id=from_account_id,
             to_account_id=to_account_id,
-            amount=amount
+            amount=amount,
+        )
+        response = self.account_service.account_transfer(payload=payload)
+
+        return validate_response(
+            response=response,
+            expected_status=HTTPStatus.UNPROCESSABLE_ENTITY,
+            response_model=ErrorResponse,
         )
 
-        response = self.account_service.account_transfer(payload)
+    @allure.step("Получить историю неизвестного счёта с id={account_id}")
+    def get_history_for_unknown_account(
+        self,
+        account_id: int,
+    ) -> ErrorResponse:
+        response = self.account_service.get_transactions_to_id(
+            account_id=account_id,
+        )
 
-        assert response.status_code == HTTPStatus.UNPROCESSABLE_ENTITY
+        return validate_response(
+            response=response,
+            expected_status=HTTPStatus.NOT_FOUND,
+            response_model=ErrorResponse,
+        )
 
-        return ErrorResponse.model_validate(response.json())
+    @allure.step("Найти транзакцию типа {transaction_type}")
+    def find_transaction_by_type(
+        self,
+        history: AccountTransactionIdResponse,
+        transaction_type: str,
+    ) -> Transaction:
+        transaction = next(
+            (
+                item
+                for item in history.transactions
+                if item.type == transaction_type
+            ),
+            None,
+        )
 
-    def invalid_history_account_transaction(self, account_id: int) -> ErrorResponse:
-        response = self.account_service.get_transactions_to_id(account_id)
+        assert transaction is not None, (
+            f"Transaction with type {transaction_type!r} was not found"
+        )
 
-        assert response.status_code == HTTPStatus.NOT_FOUND, response.text
-
-        return ErrorResponse.model_validate(response.json())
-
-
-
-
-
-
-
+        return transaction

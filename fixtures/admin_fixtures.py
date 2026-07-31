@@ -1,39 +1,69 @@
-import uuid
+from collections.abc import Generator
 
 import pytest
 
-from src.clients.http_client import HttpClient
-from src.services.admin_service import AdminService
-from src.steps.admin_steps import AdminSteps
+from src.generators.user_generator import generate_username
+from src.models.admin.admin_models import AdminRequest, AdminResponse
+from src.models.user_role import UserRole
+from src.steps.api_manager import ApiManager
+from src.test_data.admin_data import (
+    CREDIT_USER_PASSWORD,
+    USER_PASSWORD,
+)
 
 
 @pytest.fixture
-def admin_service(http_client: HttpClient, admin_token: str) -> AdminService:
-    return AdminService(client=http_client, token=admin_token)
+def user_request_data() -> AdminRequest:
+    return AdminRequest(
+        username=generate_username(prefix="user"),
+        password=USER_PASSWORD,
+        role=UserRole.USER,
+    )
 
 
 @pytest.fixture
-def user_service(http_client: HttpClient, user_token: str) -> AdminService:
-    return AdminService(client=http_client, token=user_token)
+def credit_user_request_data() -> AdminRequest:
+    return AdminRequest(
+        username=generate_username(prefix="credit"),
+        password=CREDIT_USER_PASSWORD,
+        role=UserRole.CREDIT_SECRET,
+    )
 
 
 @pytest.fixture
-def user_steps(user_service: AdminService) -> AdminSteps:
-    return AdminSteps(user_service)
+def created_user(
+    admin_api_manager: ApiManager,
+    user_request_data: AdminRequest,
+) -> Generator[AdminResponse, None, None]:
+    user = admin_api_manager.admin_steps.create_user(
+        request=user_request_data,
+    )
+
+    yield user
+
+    admin_api_manager.admin_steps.delete_user_if_exists(user_id=user.id)
 
 
 @pytest.fixture
-def unique_user_username() -> str:
-    username = f"User{uuid.uuid4().hex[:5]}"
-    return username
+def created_credit_user(
+    admin_api_manager: ApiManager,
+    credit_user_request_data: AdminRequest,
+) -> Generator[AdminResponse, None, None]:
+    user = admin_api_manager.admin_steps.create_user(
+        request=credit_user_request_data,
+    )
+
+    yield user
+
+    admin_api_manager.admin_steps.delete_user_if_exists(user_id=user.id)
 
 
 @pytest.fixture
-def unique_credit_username() -> str:
-    username = f"Credit{uuid.uuid4().hex[:5]}"
-    return username
-
-
-@pytest.fixture
-def admin_steps(admin_service: AdminService) -> AdminSteps:
-    return AdminSteps(admin_service)
+def duplicate_user_request_data(
+    created_user: AdminResponse,
+) -> AdminRequest:
+    return AdminRequest(
+        username=created_user.username,
+        password=USER_PASSWORD,
+        role=UserRole.USER,
+    )

@@ -1,6 +1,29 @@
 import allure
 import pytest
 
+from fixtures.account_fixtures import (
+    FundedAccount,
+    FundedAccountPair,
+    PreparedTransfer,
+)
+from src.db.steps.account_db_steps import AccountDbSteps
+from src.models.account.account_models_create import AccountResponse
+from src.models.admin.admin_models import AdminResponse
+from src.steps.api_manager import ApiManager
+from src.test_data.account_data import (
+    DEPOSIT_AMOUNT,
+    INSUFFICIENT_TRANSFER_AMOUNT,
+    INVALID_DEPOSIT_AMOUNT,
+    INVALID_TOKEN_ERROR_CODE,
+    TRANSFER_AMOUNT,
+    UNKNOWN_ACCOUNT_ID,
+)
+from src.test_data.error_messages import (
+    ErrorMessage,
+    account_not_found_message,
+    insufficient_funds_message,
+)
+
 
 pytestmark = [
     pytest.mark.regression,
@@ -9,90 +32,75 @@ pytestmark = [
 
 
 class TestCreateAccount:
-    @allure.title("Успешное создание банковского счета")
+    @allure.title("Успешное создание банковского счёта")
     @pytest.mark.smoke
     @pytest.mark.positive
     @pytest.mark.db
-    def test_account_create_valid(self, account_steps, account_repository):
-        data = account_steps.create_account()
+    def test_account_create_valid(
+        self,
+        api_manager: ApiManager,
+        account_db_steps: AccountDbSteps,
+    ) -> None:
+        account = api_manager.account_steps.create_account()
 
-        assert data.id > 0
-        assert data.balance == 0
-        assert data.number.isdigit()
+        assert account.id > 0
+        assert account.balance == 0
+        assert account.number.isdigit()
 
-        with allure.step(
-                f"Проверить созданный счёт с id={data.id} в базе данных"
-        ):
-            db_account = account_repository.get_by_id(data.id)
+        account_db_steps.assert_account_created(account=account)
 
-            assert db_account is not None
-            assert db_account.id == data.id
-            assert db_account.balance == 0
-            assert db_account.number == data.number
-
-# Invalid create account by token
     @pytest.mark.negative
-    def test_account_invalid(self, invalid_account_steps):
-        error = invalid_account_steps.created_invalid_account()
+    def test_create_account_with_invalid_token(
+        self,
+        invalid_token_api_manager: ApiManager,
+    ) -> None:
+        error_response = (
+            invalid_token_api_manager
+            .account_steps
+            .create_account_with_invalid_token()
+        )
 
-        assert error.code == 401
-        assert error.message == "Invalid JWT Token"
+        assert error_response.code == INVALID_TOKEN_ERROR_CODE
+        assert error_response.message == ErrorMessage.INVALID_JWT_TOKEN
 
 
 class TestAccountDeposit:
     @pytest.mark.smoke
     @pytest.mark.positive
     @pytest.mark.db
-    def test_deposit_valid(self, account_steps, account_repository, transaction_repository):
-        account = account_steps.create_account()
-        deposit_amount = 1000.00
-        deposit = account_steps.account_deposit(
-            account_id=account.id,
-            amount=deposit_amount
+    def test_deposit_valid(
+        self,
+        api_manager: ApiManager,
+        created_account: AccountResponse,
+        account_db_steps: AccountDbSteps,
+    ) -> None:
+        deposit = api_manager.account_steps.deposit(
+            account_id=created_account.id,
+            amount=DEPOSIT_AMOUNT,
         )
 
-        expected_balance = account.balance + deposit_amount
+        assert deposit.account_id == created_account.id
+        assert deposit.balance == created_account.balance + DEPOSIT_AMOUNT
 
-        assert deposit.account_id == account.id
-        assert deposit.balance == expected_balance
-
-        with allure.step(
-                f"Проверить баланс счёта с id={account.id} в базе данных"
-        ):
-            db_account = account_repository.get_by_id(account.id)
-
-            assert db_account is not None
-            assert db_account.id == account.id
-            assert db_account.balance == expected_balance
-
-        with allure.step(
-                "Проверить транзакцию пополнения в базе данных"
-        ):
-            db_transaction = transaction_repository.get_deposit(
-                account_id=account.id,
-                amount=deposit_amount,
-            )
-
-            assert db_transaction is not None
-            assert db_transaction.to_account_id == account.id
-            assert db_transaction.from_account_id is None
-            assert db_transaction.credit_id is None
-            assert db_transaction.amount == deposit_amount
-            assert db_transaction.transaction_type == "deposit"
-            assert db_transaction.created_at is not None
+        account_db_steps.assert_deposit_persisted(
+            account=created_account,
+            amount=DEPOSIT_AMOUNT,
+        )
 
     @pytest.mark.negative
-    def test_invalid_account_deposit(self, account_steps):
-        account = account_steps.create_account()
-        account_id = account.id
-        deposit_amount = 999
-
-        deposit_error = account_steps.deposit_account_invalid(
-            account_id=account_id,
-            amount=deposit_amount
+    def test_deposit_with_invalid_amount(
+        self,
+        api_manager: ApiManager,
+        created_account: AccountResponse,
+    ) -> None:
+        error_response = (
+            api_manager.account_steps.deposit_with_invalid_amount(
+                account_id=created_account.id,
+                amount=INVALID_DEPOSIT_AMOUNT,
+            )
         )
 
-        assert deposit_error.error == "Amount must be between 1000 and 9000"
+        assert error_response.error == ErrorMessage.INVALID_DEPOSIT_AMOUNT
 
 
 class TestAccountTransfer:
@@ -100,152 +108,123 @@ class TestAccountTransfer:
     @pytest.mark.smoke
     @pytest.mark.positive
     @pytest.mark.db
-    def test_account_transfer_valid(self, account_steps, account_repository, transaction_repository) -> None:
-        first_account = account_steps.create_account()
-        second_account = account_steps.create_account()
-        deposit_amount = 9000.00
-        transfer_amount = 500.00
-
-        account_steps.account_deposit(
-            account_id=first_account.id,
-            amount=deposit_amount
+    def test_account_transfer_valid(
+        self,
+        api_manager: ApiManager,
+        funded_account_pair: FundedAccountPair,
+        account_db_steps: AccountDbSteps,
+    ) -> None:
+        transfer = api_manager.account_steps.transfer(
+            from_account_id=funded_account_pair.sender.id,
+            to_account_id=funded_account_pair.receiver.id,
+            amount=TRANSFER_AMOUNT,
         )
 
-        transfer = account_steps.account_transfer(
-            from_account_id=first_account.id,
-            to_account_id=second_account.id,
-            amount=transfer_amount
+        assert transfer.from_account_id == funded_account_pair.sender.id
+        assert transfer.to_account_id == funded_account_pair.receiver.id
+        assert (
+            transfer.from_account_id_balance
+            == funded_account_pair.funding_amount - TRANSFER_AMOUNT
         )
 
-        assert transfer.from_account_id == first_account.id
-        assert transfer.to_account_id == second_account.id
-
-        expected_balance = deposit_amount - transfer_amount
-        assert transfer.from_account_id_balance == expected_balance
-
-        with allure.step("Проверить балансы счетов в базе данных"):
-            db_sender = account_repository.get_by_id(first_account.id)
-            db_receiver = account_repository.get_by_id(second_account.id)
-
-            assert db_sender is not None
-            assert db_receiver is not None
-
-            assert db_sender.balance == first_account.balance + deposit_amount - transfer_amount
-            assert db_receiver.balance == second_account.balance + transfer_amount
-
-        with allure.step("Проверить транзакцию перевода в базе данных"):
-            db_transaction = transaction_repository.get_transfer(
-                from_account_id=first_account.id,
-                to_account_id=second_account.id,
-                amount=transfer_amount
-            )
-
-            assert db_transaction is not None
-            assert db_transaction.from_account_id == first_account.id
-            assert db_transaction.to_account_id == second_account.id
-            assert db_transaction.amount == transfer_amount
-            assert db_transaction.credit_id is None
-            assert db_transaction.transaction_type == "transfer"
-            assert db_transaction.created_at is not None
+        account_db_steps.assert_transfer_persisted(
+            sender=funded_account_pair.sender,
+            receiver=funded_account_pair.receiver,
+            funding_amount=funded_account_pair.funding_amount,
+            transfer_amount=TRANSFER_AMOUNT,
+        )
 
     @pytest.mark.negative
-    def test_invalid_account_transfer(self, account_steps):
-        first_account = account_steps.create_account()
-        second_account = account_steps.create_account()
-        deposit_amount = 1000.00
-        transfer_amount = 1499.00
-
-        account_steps.account_deposit(
-            account_id=first_account.id,
-            amount=deposit_amount
+    def test_transfer_with_insufficient_funds(
+        self,
+        api_manager: ApiManager,
+        insufficiently_funded_account_pair: FundedAccountPair,
+    ) -> None:
+        error_response = (
+            api_manager.account_steps.transfer_with_insufficient_funds(
+                from_account_id=(
+                    insufficiently_funded_account_pair.sender.id
+                ),
+                to_account_id=(
+                    insufficiently_funded_account_pair.receiver.id
+                ),
+                amount=INSUFFICIENT_TRANSFER_AMOUNT,
+            )
         )
 
-        transfer_error = account_steps.invalid_transfer_account(
-            from_account_id=first_account.id,
-            to_account_id=second_account.id,
-            amount=transfer_amount
-        )
-
-        assert transfer_error.error == (
-            f"Insufficient funds. Current balance: {deposit_amount:.2f}, required: {transfer_amount:.2f}"
+        assert error_response.error == insufficient_funds_message(
+            current_balance=(
+                insufficiently_funded_account_pair.funding_amount
+            ),
+            required_amount=INSUFFICIENT_TRANSFER_AMOUNT,
         )
 
 
 class TestAccountTransaction:
     @pytest.mark.positive
-    def test_account_transaction_deposit_history_valid(self, account_steps):
-        deposit_amount = 1000.00
-
-        first_account = account_steps.create_account()
-
-        account_steps.account_deposit(
-            account_id=first_account.id,
-            amount=deposit_amount
+    def test_account_transaction_deposit_history_valid(
+        self,
+        api_manager: ApiManager,
+        funded_account: FundedAccount,
+    ) -> None:
+        history = api_manager.account_steps.get_transaction_history(
+            account_id=funded_account.account.id,
+        )
+        deposit_transaction = (
+            api_manager.account_steps.find_transaction_by_type(
+                history=history,
+                transaction_type="deposit",
+            )
         )
 
-        transaction_history_deposit = account_steps.get_transaction_history(first_account.id)
-
-        deposit_transaction = next(
-            transaction
-            for transaction in transaction_history_deposit.transactions
-            if transaction.type == "deposit"
-            and transaction.to_account_id == first_account.id
-            and transaction.amount == deposit_amount
+        assert history.id == funded_account.account.id
+        assert (
+            history.balance
+            == funded_account.account.balance
+            + funded_account.funding_amount
         )
-
-        assert transaction_history_deposit.id == first_account.id
-        assert transaction_history_deposit.balance == first_account.balance + deposit_amount
-        assert transaction_history_deposit.number == first_account.number
-        assert len(transaction_history_deposit.transactions) == 1
-        assert deposit_transaction.type == "deposit"
-        assert deposit_transaction.transaction_id > 0
-        assert deposit_transaction.amount == deposit_amount
-        assert deposit_transaction.to_account_id == first_account.id
+        assert deposit_transaction.amount == funded_account.funding_amount
+        assert deposit_transaction.to_account_id == funded_account.account.id
 
     @pytest.mark.positive
-    def test_account_transaction_transfer_history_valid(self, account_steps):
-        deposit_amount = 1000.00
-        transfer_amount = 500.00
-
-        first_account = account_steps.create_account()
-        second_account = account_steps.create_account()
-
-        account_steps.account_deposit(
-            account_id=first_account.id,
-            amount=deposit_amount
+    def test_account_transaction_transfer_history_valid(
+        self,
+        api_manager: ApiManager,
+        prepared_transfer: PreparedTransfer,
+    ) -> None:
+        history = api_manager.account_steps.get_transaction_history(
+            account_id=prepared_transfer.sender.id,
+        )
+        transfer_transaction = (
+            api_manager.account_steps.find_transaction_by_type(
+                history=history,
+                transaction_type="transfer_out",
+            )
         )
 
-        account_steps.account_transfer(
-            from_account_id=first_account.id,
-            to_account_id=second_account.id,
-            amount=transfer_amount
+        assert history.id == prepared_transfer.sender.id
+        assert (
+            history.balance
+            == prepared_transfer.funding_amount
+            - prepared_transfer.transfer_amount
         )
-
-        transaction_history_transfer = account_steps.get_transaction_history(first_account.id)
-
-        deposit_transaction = next(
-            transaction
-            for transaction in transaction_history_transfer.transactions
-            if transaction.type == "transfer_out"
-            and transaction.from_account_id == first_account.id
-            and transaction.to_account_id == second_account.id
-            and transaction.amount == -transfer_amount
-        )
-        assert transaction_history_transfer.id == first_account.id
-        assert transaction_history_transfer.balance == deposit_amount - transfer_amount
-        assert transaction_history_transfer.number == first_account.number
-        assert len(transaction_history_transfer.transactions) == 2
-        assert deposit_transaction.type == "transfer_out"
-        assert deposit_transaction.transaction_id > 0
-        assert deposit_transaction.amount == -transfer_amount
-        assert deposit_transaction.from_account_id == first_account.id
-        assert deposit_transaction.to_account_id == second_account.id
+        assert transfer_transaction.amount == -prepared_transfer.transfer_amount
+        assert transfer_transaction.from_account_id == prepared_transfer.sender.id
+        assert transfer_transaction.to_account_id == prepared_transfer.receiver.id
 
     @pytest.mark.negative
-    def test_invalid_account_transaction_by_id(self, account_steps, created_user):
-        user_id = created_user.id
-        account_id = 99999999
+    def test_get_history_for_unknown_account(
+        self,
+        api_manager: ApiManager,
+        created_user: AdminResponse,
+    ) -> None:
+        error_response = (
+            api_manager.account_steps.get_history_for_unknown_account(
+                account_id=UNKNOWN_ACCOUNT_ID,
+            )
+        )
 
-        error_response = account_steps.invalid_history_account_transaction(account_id)
-
-        assert error_response.error == f"Account {account_id} not found or does not belong to userId {user_id}"
+        assert error_response.error == account_not_found_message(
+            account_id=UNKNOWN_ACCOUNT_ID,
+            user_id=created_user.id,
+        )

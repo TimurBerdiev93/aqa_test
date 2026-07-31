@@ -1,5 +1,11 @@
-import allure
 import pytest
+
+from src.db.steps.user_db_steps import UserDbSteps
+from src.models.admin.admin_models import AdminRequest, AdminResponse
+from src.models.user_role import UserRole
+from src.steps.api_manager import ApiManager
+from src.test_data.admin_data import UNKNOWN_USER_ID
+from src.test_data.error_messages import ErrorMessage
 
 
 pytestmark = [
@@ -12,178 +18,172 @@ class TestCreateUser:
     @pytest.mark.smoke
     @pytest.mark.positive
     @pytest.mark.db
-    def test_create_user_valid(self, admin_steps, unique_user_username, user_repository):
-        password = "Pasw123!word"
-        role = "ROLE_USER"
+    def test_create_user_valid(
+        self,
+        created_user: AdminResponse,
+        user_request_data: AdminRequest,
+        user_db_steps: UserDbSteps,
+    ) -> None:
+        assert created_user.username == user_request_data.username
+        assert created_user.role == UserRole.USER
+        assert created_user.password != user_request_data.password
 
-        data_user = admin_steps.create_user(
-            username=unique_user_username,
-            password=password,
-            role=role
+        user_db_steps.assert_user_created(
+            user=created_user,
+            raw_password=user_request_data.password,
         )
-
-        assert data_user.username == unique_user_username
-        assert data_user.id > 0
-        assert data_user.role == role
-        assert data_user.password
-        assert data_user.password != password
-
-        with allure.step(
-                f"Проверить созданного пользователя с id={data_user.id} в базе данных"
-        ):
-            db_user = user_repository.get_by_id(data_user.id)
-
-            assert db_user is not None
-            assert db_user.id == data_user.id
-            assert db_user.username == data_user.username
-            assert db_user.role == data_user.role
-            assert db_user.password
-            assert db_user.password != password
-            assert db_user.deleted_at is None
 
     @pytest.mark.negative
     @pytest.mark.known_bug
-    def test_create_user_duplicate(self, admin_steps, unique_user_username):
-        name = unique_user_username
-        password = "Pasw123!word"
-        role = "ROLE_USER"
-
-        admin_steps.create_user(
-            username=name,
-            password=password,
-            role=role
+    def test_create_user_duplicate(
+        self,
+        admin_api_manager: ApiManager,
+        duplicate_user_request_data: AdminRequest,
+    ) -> None:
+        error_response = (
+            admin_api_manager.admin_steps.create_duplicate_user(
+                request=duplicate_user_request_data,
+            )
         )
 
-        error_response = admin_steps.create_user_invalid(
-            username=name,
-            password=password,
-            role=role
+        assert (
+            error_response.error
+            == ErrorMessage.DUPLICATE_USER_KNOWN_BUG
         )
-
-    # Backend bug: при создании дубликата юзера, бек возвращает неверный текст ошибки
-    # Должно быть: User already exists """
-        assert error_response.error == "User already has maximum number of accounts(2)"
 
 
 class TestAllUsers:
     @pytest.mark.smoke
     @pytest.mark.positive
-    def test_get_all_users(self, admin_steps, unique_user_username, unique_credit_username):
-        created_user = admin_steps.create_user(
-            username=unique_user_username,
-            password="Pasw!2ord",
-            role="ROLE_USER"
+    def test_get_all_users(
+        self,
+        admin_api_manager: ApiManager,
+        created_user: AdminResponse,
+        created_credit_user: AdminResponse,
+    ) -> None:
+        users_response = admin_api_manager.admin_steps.get_all_users()
+
+        found_user = admin_api_manager.admin_steps.find_user_by_id(
+            users=users_response,
+            user_id=created_user.id,
+        )
+        found_credit_user = admin_api_manager.admin_steps.find_user_by_id(
+            users=users_response,
+            user_id=created_credit_user.id,
         )
 
-        created_credit_user = admin_steps.create_user(
-            username=unique_credit_username,
-            password="Passw!21ord",
-            role="ROLE_CREDIT_SECRET"
-        )
-
-        users_response = admin_steps.get_all_users()
-
-        found_user = next(
-            current_user
-            for current_user in users_response.root
-            if current_user.id == created_user.id
-        )
-
-        found_credit_user = next(
-            current_user
-            for current_user in users_response.root
-            if current_user.id == created_credit_user.id
-        )
-
+        assert found_user is not None
         assert found_user.username == created_user.username
-        assert found_user.role == created_user.role
+        assert found_user.role == UserRole.USER
 
+        assert found_credit_user is not None
         assert found_credit_user.username == created_credit_user.username
-        assert found_credit_user.role == created_credit_user.role
+        assert found_credit_user.role == UserRole.CREDIT_SECRET
 
     @pytest.mark.negative
     @pytest.mark.known_bug
-    def test_get_all_users_invalid(self, user_steps):
-        error_response = user_steps.get_all_users_invalid()
+    def test_get_all_users_without_admin_role(
+        self,
+        api_manager: ApiManager,
+    ) -> None:
+        error_response = (
+            api_manager.admin_steps.get_all_users_without_admin_role()
+        )
 
-        assert error_response.error == "Forbidden: Admin access required"
+        assert error_response.error == ErrorMessage.ADMIN_ACCESS_REQUIRED
 
 
 class TestDeleteAllUsers:
     @pytest.mark.positive
-    def test_delete_all_users(self, admin_steps, unique_user_username, unique_credit_username):
-        password_user = "Pas123!word"
-        role_user = "ROLE_USER"
-        password_credit_user = "Passw!21ord"
-        role_credit_user = "ROLE_CREDIT_SECRET"
-        created_user = admin_steps.create_user(
-            username=unique_user_username,
-            password=password_user,
-            role=role_user
+    @pytest.mark.destructive
+    def test_delete_all_users(
+        self,
+        admin_api_manager: ApiManager,
+        created_user: AdminResponse,
+        created_credit_user: AdminResponse,
+    ) -> None:
+        admin_api_manager.admin_steps.delete_all_users()
+
+        remaining_users = admin_api_manager.admin_steps.get_all_users()
+
+        assert (
+            admin_api_manager.admin_steps.find_user_by_id(
+                users=remaining_users,
+                user_id=created_user.id,
+            )
+            is None
         )
-
-        created_credit_user = admin_steps.create_user(
-            username=unique_credit_username,
-            password=password_credit_user,
-            role=role_credit_user
+        assert (
+            admin_api_manager.admin_steps.find_user_by_id(
+                users=remaining_users,
+                user_id=created_credit_user.id,
+            )
+            is None
         )
-
-        admin_steps.delete_all_users()
-
-        users_response = admin_steps.get_all_users()
-
-        deleted_ids = {
-            created_user.id,
-            created_credit_user.id
-        }
-
-        remaining_ids = {current_user.id for current_user in users_response.root}
-
-        assert deleted_ids.isdisjoint(remaining_ids)
 
     @pytest.mark.negative
-    def test_delete_all_users_invalid(self, admin_steps, user_steps, created_user, unique_credit_username):
-        password_credit_user = "Passw!21ord"
-        role_credit_user = "ROLE_CREDIT_SECRET"
-
-        created_user_2 = admin_steps.create_user(
-            username=unique_credit_username,
-            password=password_credit_user,
-            role=role_credit_user
+    @pytest.mark.known_bug
+    @pytest.mark.destructive
+    def test_delete_all_users_without_admin_role(
+        self,
+        api_manager: ApiManager,
+        admin_api_manager: ApiManager,
+        created_user: AdminResponse,
+        created_credit_user: AdminResponse,
+    ) -> None:
+        error_response = (
+            api_manager.admin_steps.delete_all_users_without_admin_role()
         )
 
-        error_response = user_steps.delete_all_users_invalid()
+        remaining_users = admin_api_manager.admin_steps.get_all_users()
 
-        assert error_response.error == "Forbidden: Admin access required"
-
-        response = admin_steps.get_all_users()
-
-        existing_user_ids = {
-            current_user.id for current_user in response.root
-        }
-
-        assert created_user.id in existing_user_ids
-        assert created_user_2.id in existing_user_ids
+        assert error_response.error == ErrorMessage.ADMIN_ACCESS_REQUIRED
+        assert (
+            admin_api_manager.admin_steps.find_user_by_id(
+                users=remaining_users,
+                user_id=created_user.id,
+            )
+            is not None
+        )
+        assert (
+            admin_api_manager.admin_steps.find_user_by_id(
+                users=remaining_users,
+                user_id=created_credit_user.id,
+            )
+            is not None
+        )
 
 
 class TestDeleteUserById:
     @pytest.mark.positive
-    def test_delete_user_by_id(self, admin_steps, unique_user_username):
-        created_user = admin_steps.create_user(
-            username=unique_user_username,
-            password="Pasw!2ord",
-            role="ROLE_USER"
+    @pytest.mark.destructive
+    def test_delete_user_by_id(
+        self,
+        admin_api_manager: ApiManager,
+        created_user: AdminResponse,
+    ) -> None:
+        admin_api_manager.admin_steps.delete_user_by_id(
+            user_id=created_user.id,
         )
 
-        admin_steps.delete_user_by_id(created_user.id)
+        remaining_users = admin_api_manager.admin_steps.get_all_users()
 
-        data = admin_steps.get_all_users()
-
-        assert all(current_user.id != created_user.id for current_user in data.root)
+        assert (
+            admin_api_manager.admin_steps.find_user_by_id(
+                users=remaining_users,
+                user_id=created_user.id,
+            )
+            is None
+        )
 
     @pytest.mark.negative
-    def test_delete_user_by_id_invalid(self, user_steps, admin_steps):
-        user_id = 909878
-        error_response = admin_steps.delete_user_by_id_invalid(user_id)
+    @pytest.mark.destructive
+    def test_delete_unknown_user(
+        self,
+        admin_api_manager: ApiManager,
+    ) -> None:
+        error_response = admin_api_manager.admin_steps.delete_unknown_user(
+            user_id=UNKNOWN_USER_ID,
+        )
 
-        assert error_response.error == "User not found"
+        assert error_response.error == ErrorMessage.USER_NOT_FOUND
