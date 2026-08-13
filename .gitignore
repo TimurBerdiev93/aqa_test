@@ -5,6 +5,7 @@ venv/
 # Python
 __pycache__/
 *.py[cod]
+.DS_Store
 
 # Pytest
 .pytest_cache/
