@@ -1,0 +1,24 @@
+import allure
+from ui.pages.login_page import LoginPage
+from playwright.sync_api import Page
+
+
+class LoginSteps:
+
+    def __init__(self, page: Page) -> None:
+        self.page = page
+        self.login_page = LoginPage(page)
+
+    @allure.step("Открываем страницу логина")
+    def open_login_page(self):
+        self.login_page.open_page()
+        return self
+
+    @allure.step("Логинимся пользователем {username}")
+    def login(self, username: str, password: str):
+        self.login_page.login(username, password)
+        return self
+
+    @allure.step("Получаем текст ошибки при логине")
+    def error_message(self) -> str:
+        return self.login_page.get_error_text()
