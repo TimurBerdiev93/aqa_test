@@ -31,15 +31,3 @@ def test_logout_user(authenticated_page):
     assert authenticated_page.url == Urls.BASE
 
 
-def test_artifacts_failure(page):
-    steps = LoginSteps(page)
-
-    steps.open_login_page().login(
-        "standard_user",
-        "secret_sauce"
-    )
-
-    expect(
-        page.get_by_text("ЭТОГО ТЕКСТА ТОЧНО НЕТ")
-    ).to_be_visible(timeout=3000)
-
