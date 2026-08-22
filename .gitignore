@@ -30,3 +30,5 @@ allure-report/
 
 # Logs
 *.log
+
+test-results/
