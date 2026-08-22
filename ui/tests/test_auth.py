@@ -2,6 +2,7 @@ from ui.steps.login_steps import LoginSteps
 from ui.steps.catalog_steps import CatalogSteps
 from ui.pages.catalog_pages import CatalogPage
 from ui.utils.constants import Urls
+from playwright.sync_api import expect
 
 
 def test_auth(page):
@@ -28,4 +29,17 @@ def test_logout_user(authenticated_page):
 
     catalog.logout()
     assert authenticated_page.url == Urls.BASE
+
+
+def test_artifacts_failure(page):
+    steps = LoginSteps(page)
+
+    steps.open_login_page().login(
+        "standard_user",
+        "secret_sauce"
+    )
+
+    expect(
+        page.get_by_text("ЭТОГО ТЕКСТА ТОЧНО НЕТ")
+    ).to_be_visible(timeout=3000)
 
